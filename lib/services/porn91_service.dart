@@ -19,7 +19,10 @@ class Porn91Video {
     this.duration = '',
     this.thumbnail = '',
     this.author = '',
+    this.heat = 0,
     this.likes = 0,
+    this.comments = 0,
+    this.publishedAt = '',
     this.videoId = '',
     this.fetchUrl = '',
   });
@@ -29,7 +32,10 @@ class Porn91Video {
   final String duration;
   final String thumbnail;
   final String author;
+  final int heat;
   final int likes;
+  final int comments;
+  final String publishedAt;
   final String videoId;
   final String fetchUrl;
 
@@ -69,10 +75,7 @@ class Porn91Service {
   Porn91Service(this.settings);
   final AppSettings settings;
   final Map<String, String> _cookies = <String, String>{'language': 'cn_CN'};
-  final Set<String> _downloadedTitles = <String>{};
-  final Set<String> _downloadedKeys = <String>{};
-  final List<String> _savedTitles = <String>[];
-  bool _logLoaded = false;
+  final Map<String, _Porn91DownloadLog> _logs = <String, _Porn91DownloadLog>{};
 
   static const host = 'https://91porn.com';
   static const userAgent =
@@ -86,12 +89,20 @@ class Porn91Service {
     r'_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?$',
   );
 
-  Future<Porn91PageResult> fetchIndex({int page = 1}) async {
+  Future<Porn91PageResult> fetchIndex({
+    int page = 1,
+    String category = 'top',
+    String? month,
+  }) async {
     final index = page < 1 ? 1 : page;
     final query = <String, String>{
-      'category': 'top',
+      'category': category.trim().isEmpty ? 'top' : category.trim(),
       'viewtype': 'basic',
     };
+    final monthValue = (month ?? '').trim();
+    if (monthValue.isNotEmpty) {
+      query['m'] = monthValue;
+    }
     if (index > 1) {
       query['page'] = '$index';
     }
@@ -104,14 +115,22 @@ class Porn91Service {
     return Porn91PageResult(videos: videos, page: index, hasMore: hasMore);
   }
 
-  Future<List<Porn91Video>> fetchTopVideos({int pages = 2}) async {
+  Future<List<Porn91Video>> fetchTopVideos({
+    int pages = 3,
+    String category = 'top',
+    String? month,
+  }) async {
     final limit = pages < 1 ? 1 : pages;
     final videos = <Porn91Video>[];
     final seen = <String>{};
     Object? lastError;
     for (var page = 1; page <= limit; page++) {
       try {
-        final result = await fetchIndex(page: page);
+        final result = await fetchIndex(
+          page: page,
+          category: category,
+          month: month,
+        );
         for (final item in result.videos) {
           if (seen.add(item.viewkey)) {
             videos.add(item);
@@ -190,22 +209,21 @@ class Porn91Service {
   }
 
   Future<bool> hasDownloaded(Porn91Video video) async {
-    await _ensureDownloadedLog();
-    final key = video.viewkey.trim().toLowerCase();
-    if (key.isNotEmpty && _downloadedKeys.contains(key)) {
-      return true;
-    }
-    return _hasTitle(recordedTitle(video));
+    final log = await _ensureDownloadedLog(IoHelpers.porn91Folder);
+    return _matches(video, log);
   }
 
   Future<void> markDownloaded(Porn91Video video) async {
-    await _ensureDownloadedLog();
-    var changed = _addKey(video.viewkey);
-    if (_addTitle(recordedTitle(video))) {
+    final log = await _ensureDownloadedLog(IoHelpers.porn91Folder);
+    var changed = _addKey(log, video.viewkey);
+    if (_addKey(log, video.videoId)) {
+      changed = true;
+    }
+    if (_addTitle(log, recordedTitle(video))) {
       changed = true;
     }
     if (changed) {
-      await _saveDownloadedLog();
+      await _saveDownloadedLog(IoHelpers.porn91Folder, log);
     }
   }
 
@@ -214,50 +232,107 @@ class Porn91Service {
     return title.isEmpty ? video.viewkey.trim() : title;
   }
 
-  File _downloadedLogFile() {
-    return File(
-      '${settings.downloadDir}/${IoHelpers.monthlyDownloadFolder}/$downloadedLogFile',
-    );
+  bool _matches(Porn91Video video, _Porn91DownloadLog log) {
+    final key = video.viewkey.trim().toLowerCase();
+    if (key.isNotEmpty && log.keys.contains(key)) {
+      return true;
+    }
+    final videoId = video.videoId.trim().toLowerCase();
+    if (videoId.isNotEmpty && log.keys.contains(videoId)) {
+      return true;
+    }
+    return _hasTitle(log, recordedTitle(video));
   }
 
-  Future<void> _ensureDownloadedLog() async {
-    if (_logLoaded) {
-      return;
+  File _downloadedLogFile(String folder) {
+    return File('${settings.downloadDir}/$folder/$downloadedLogFile');
+  }
+
+  Future<_Porn91DownloadLog> _ensureDownloadedLog(String folder) async {
+    final existing = _logs[folder];
+    if (existing != null && existing.loaded) {
+      return existing;
     }
-    _logLoaded = true;
-    final file = _downloadedLogFile();
+    final log = existing ?? _Porn91DownloadLog();
+    _logs[folder] = log;
+    log.loaded = true;
+    final file = _downloadedLogFile(folder);
     if (await file.exists()) {
       try {
         final raw = jsonDecode(await file.readAsString());
         if (raw is List) {
           for (final item in raw) {
-            _addTitle('$item');
+            _addTitle(log, '$item');
           }
         } else if (raw is Map) {
           final titles = raw['titles'];
           if (titles is List) {
             for (final item in titles) {
-              _addTitle('$item');
+              _addTitle(log, '$item');
             }
           }
           final keys = raw['viewkeys'];
           if (keys is List) {
             for (final item in keys) {
-              _addKey('$item');
+              _addKey(log, '$item');
             }
           }
         }
       } catch (_) {}
     }
-    if (await _importExistingFiles()) {
-      await _saveDownloadedLog();
+    var changed = await _importExistingFiles(folder, log);
+    if (folder == IoHelpers.porn91Folder) {
+      if (await _importRecordFile(IoHelpers.monthlyDownloadFolder, log)) {
+        changed = true;
+      }
+      if (await _importRecordFile(IoHelpers.monthlyHotFolder, log)) {
+        changed = true;
+      }
     }
+    if (changed) {
+      await _saveDownloadedLog(folder, log);
+    }
+    return log;
   }
 
-  Future<bool> _importExistingFiles() async {
-    final dir = Directory(
-      '${settings.downloadDir}/${IoHelpers.monthlyDownloadFolder}',
-    );
+  Future<bool> _importRecordFile(String folder, _Porn91DownloadLog log) async {
+    final file = _downloadedLogFile(folder);
+    if (!await file.exists()) {
+      return false;
+    }
+    var changed = false;
+    try {
+      final raw = jsonDecode(await file.readAsString());
+      if (raw is List) {
+        for (final item in raw) {
+          if (_addTitle(log, '$item')) {
+            changed = true;
+          }
+        }
+      } else if (raw is Map) {
+        final titles = raw['titles'];
+        if (titles is List) {
+          for (final item in titles) {
+            if (_addTitle(log, '$item')) {
+              changed = true;
+            }
+          }
+        }
+        final keys = raw['viewkeys'];
+        if (keys is List) {
+          for (final item in keys) {
+            if (_addKey(log, '$item')) {
+              changed = true;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return changed;
+  }
+
+  Future<bool> _importExistingFiles(String folder, _Porn91DownloadLog log) async {
+    final dir = Directory('${settings.downloadDir}/$folder');
     if (!await dir.exists()) {
       return false;
     }
@@ -273,54 +348,54 @@ class Porn91Service {
         continue;
       }
       final title = _titleFromFileName(name);
-      if (title != null && _addTitle(title)) {
+      if (title != null && _addTitle(log, title)) {
         changed = true;
       }
     }
     return changed;
   }
 
-  Future<void> _saveDownloadedLog() async {
-    final file = _downloadedLogFile();
+  Future<void> _saveDownloadedLog(String folder, _Porn91DownloadLog log) async {
+    final file = _downloadedLogFile(folder);
     await file.parent.create(recursive: true);
     await file.writeAsString(
       const JsonEncoder.withIndent('  ').convert(<String, Object>{
-        'titles': _savedTitles,
-        'viewkeys': _downloadedKeys.toList(),
+        'titles': log.savedTitles,
+        'viewkeys': log.keys.toList(),
       }),
     );
   }
 
-  bool _hasTitle(String title) {
+  bool _hasTitle(_Porn91DownloadLog log, String title) {
     final key = _titleKey(title);
     if (key.isEmpty) {
       return false;
     }
-    if (_downloadedTitles.contains(key)) {
+    if (log.titles.contains(key)) {
       return true;
     }
     if (key.length > 72) {
-      return _downloadedTitles.contains(key.substring(0, 72).trim());
+      return log.titles.contains(key.substring(0, 72).trim());
     }
     return false;
   }
 
-  bool _addTitle(String title) {
+  bool _addTitle(_Porn91DownloadLog log, String title) {
     final raw = title.trim();
     final key = _titleKey(raw);
-    if (key.isEmpty || !_downloadedTitles.add(key)) {
+    if (key.isEmpty || !log.titles.add(key)) {
       return false;
     }
-    _savedTitles.add(raw);
+    log.savedTitles.add(raw);
     if (key.length > 72) {
-      _downloadedTitles.add(key.substring(0, 72).trim());
+      log.titles.add(key.substring(0, 72).trim());
     }
     return true;
   }
 
-  bool _addKey(String viewkey) {
+  bool _addKey(_Porn91DownloadLog log, String viewkey) {
     final key = viewkey.trim().toLowerCase();
-    return key.isNotEmpty && _downloadedKeys.add(key);
+    return key.isNotEmpty && log.keys.add(key);
   }
 
   String _titleKey(String title) {
@@ -376,13 +451,17 @@ class Porn91Service {
   List<Porn91Video> _parseIndex(String html) {
     final videos = <Porn91Video>[];
     final seen = <String>{};
+    final hiddenClasses = _displayNoneClasses(html);
     final cardRe = RegExp(
       r'''view_video\.php\?viewkey=([0-9a-zA-Z]+)[^"'>\s]*''',
       caseSensitive: false,
     );
     for (final match in cardRe.allMatches(html)) {
       final key = match.group(1)?.trim() ?? '';
-      if (key.isEmpty || !seen.add(key)) {
+      if (key.isEmpty || _cardIsHidden(html, match.start, hiddenClasses)) {
+        continue;
+      }
+      if (!seen.add(key)) {
         continue;
       }
       final start = match.start;
@@ -410,6 +489,10 @@ class Porn91Service {
           '';
       final title = _decodeHtml(
         _firstGroup(
+              chunk,
+              RegExp(r'<bdi>([^<]+)</bdi>', caseSensitive: false),
+            ) ??
+            _firstGroup(
               chunk,
               RegExp(
                 r'class="[^"]*video-title[^"]*"[^>]*>([^<]+)',
@@ -440,6 +523,13 @@ class Porn91Service {
             ) ??
             '',
       );
+      final heat = _parseCount(
+        chunk,
+        const <String>[
+          r'热度[:：]\s*</span>\s*([\d,]+)',
+          r'热度[:：]\s*([\d,]+)',
+        ],
+      );
       final likes = _parseCount(
         chunk,
         const <String>[
@@ -449,6 +539,25 @@ class Porn91Service {
           r'Favorites?[:：]\s*([\d,]+)',
         ],
       );
+      final comments = _parseCount(
+        chunk,
+        const <String>[
+          r'留言[:：]\s*</span>\s*([\d,]+)',
+          r'评论[:：]\s*</span>\s*([\d,]+)',
+          r'留言[:：]\s*([\d,]+)',
+          r'评论[:：]\s*([\d,]+)',
+        ],
+      );
+      final publishedAt = _decodeHtml(
+        _firstGroup(
+              chunk,
+              RegExp(
+                r'添加时间[:：]\s*</span>\s*([^<]+)',
+                caseSensitive: false,
+              ),
+            ) ??
+            '',
+      ).replaceAll(RegExp(r'\s+'), ' ').trim();
       videos.add(
         Porn91Video(
           viewkey: key,
@@ -456,13 +565,67 @@ class Porn91Service {
           duration: duration.trim(),
           thumbnail: _absUrl(thumb),
           author: author.trim(),
+          heat: heat,
           likes: likes,
+          comments: comments,
+          publishedAt: publishedAt,
           videoId: videoId,
           fetchUrl: fetchUrl,
         ),
       );
     }
     return videos;
+  }
+
+  /// 列表页用随机 class 把干扰卡片设成 display:none，只收简单类选择器。
+  Set<String> _displayNoneClasses(String html) {
+    final hidden = <String>{};
+    final styleRe = RegExp(
+      r'<style[^>]*>(.*?)</style>',
+      caseSensitive: false,
+      dotAll: true,
+    );
+    final ruleRe = RegExp(r'([^{}]+)\{([^{}]*)\}');
+    final noneRe = RegExp(r'display\s*:\s*none', caseSensitive: false);
+    final classRe = RegExp(r'^\.([A-Za-z0-9_-]+)$');
+    for (final style in styleRe.allMatches(html)) {
+      final css = style.group(1) ?? '';
+      for (final rule in ruleRe.allMatches(css)) {
+        if (!noneRe.hasMatch(rule.group(2) ?? '')) {
+          continue;
+        }
+        for (final part in (rule.group(1) ?? '').split(',')) {
+          final name = classRe.firstMatch(part.trim())?.group(1) ?? '';
+          if (name.isNotEmpty) {
+            hidden.add(name);
+          }
+        }
+      }
+    }
+    return hidden;
+  }
+
+  bool _cardIsHidden(String html, int index, Set<String> hiddenClasses) {
+    if (hiddenClasses.isEmpty) {
+      return false;
+    }
+    final start = (index - 800).clamp(0, html.length);
+    final before = html.substring(start, index);
+    final classes = RegExp(
+      r'class="([^"]+)"',
+      caseSensitive: false,
+    ).allMatches(before).toList();
+    for (var i = classes.length - 1; i >= 0; i--) {
+      final names = (classes[i].group(1) ?? '')
+          .split(RegExp(r'\s+'))
+          .where((name) => name.isNotEmpty)
+          .toList();
+      if (!names.any((name) => name.startsWith('col-'))) {
+        continue;
+      }
+      return names.any(hiddenClasses.contains);
+    }
+    return false;
   }
 
   List<String> _extractVideoUrls(String html, {String videoId = ''}) {
@@ -678,4 +841,11 @@ class Porn91Service {
       client.close(force: true);
     }
   }
+}
+
+class _Porn91DownloadLog {
+  final Set<String> titles = <String>{};
+  final Set<String> keys = <String>{};
+  final List<String> savedTitles = <String>[];
+  bool loaded = false;
 }

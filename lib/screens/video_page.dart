@@ -300,7 +300,7 @@ class _VideoPageState extends State<VideoPage> {
     if (AppLayout.isCompact(context)) {
       return 2;
     }
-    return 4;
+    return 5;
   }
 
   @override

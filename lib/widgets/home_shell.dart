@@ -10,16 +10,15 @@ import '../models.dart';
 import '../theme.dart';
 import 'app_layout.dart';
 import 'app_scope.dart';
-import 'phone_routes.dart';
 
 class _NavAssets {
-  static const search = 'assets/images/search.svg';
   static const media = 'assets/images/media.svg';
   static const video = 'assets/images/video.svg';
   static const following = 'assets/images/single_focus.svg';
   static const download = 'assets/images/download.svg';
   static const category = 'assets/images/focus.svg';
   static const setting = 'assets/images/setting.svg';
+  static const wallpaper = 'assets/images/wallpaper.svg';
 }
 
 class _NavSvg extends StatelessWidget {
@@ -167,8 +166,8 @@ class _BottomNavState extends State<_BottomNav> with SingleTickerProviderStateMi
     switch (widget.page) {
       case AppPage.xFeed:
       case AppPage.xPhotos:
+      case AppPage.xWallpapers:
       case AppPage.x:
-      case AppPage.search:
         return 0;
       case AppPage.porn91:
         return 1;
@@ -212,7 +211,9 @@ class _BottomNavState extends State<_BottomNav> with SingleTickerProviderStateMi
         }
         break;
       case 1:
-        widget.onSelect(AppPage.porn91);
+        if (!widget.page.isPorn91) {
+          widget.onSelect(AppPage.porn91);
+        }
         break;
       case 2:
         widget.onSelect(AppPage.xFollowing);
@@ -265,7 +266,7 @@ class _BottomNavState extends State<_BottomNav> with SingleTickerProviderStateMi
             height: 56,
             iconMargin: EdgeInsets.only(bottom: 4),
             icon: _NavSvg(asset: _NavAssets.video, size: iconSize),
-            text: '每月最佳',
+            text: '视频',
           ),
           const Tab(
             height: 56,
@@ -321,13 +322,6 @@ class _Sidebar extends StatelessWidget {
               child: SizedBox(height: 28, width: double.infinity),
             ),
           _NavItem(
-            icon: _NavAssets.search,
-            label: '搜索',
-            selected: page == AppPage.search,
-            color: AppColors.accent,
-            onTap: () => onSelect(AppPage.search),
-          ),
-          _NavItem(
             icon: _NavAssets.media,
             label: '动态',
             selected: page.isMediaHub,
@@ -340,10 +334,17 @@ class _Sidebar extends StatelessWidget {
           ),
           _NavItem(
             icon: _NavAssets.video,
-            label: '每月最佳',
+            label: '视频',
             selected: page == AppPage.porn91,
             color: AppColors.accent,
             onTap: () => onSelect(AppPage.porn91),
+          ),
+          _NavItem(
+            icon: _NavAssets.wallpaper,
+            label: '壁纸',
+            selected: page == AppPage.xWallpapers,
+            color: AppColors.accent,
+            onTap: () => onSelect(AppPage.xWallpapers),
           ),
           _NavItem(
             icon: _NavAssets.following,
@@ -403,7 +404,6 @@ class _PhoneMediaTopBar extends StatelessWidget {
         height: 48.h,
         child: Row(
           children: [
-            SizedBox(width: 48.w),
             Expanded(
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -416,11 +416,6 @@ class _PhoneMediaTopBar extends StatelessWidget {
                     _tab(label: '视频', target: AppPage.x),
                 ],
               ),
-            ),
-            SizedBox(
-              width: 48.w,
-              height: 48.h,
-              child: const PhoneSearchButton(),
             ),
           ],
         ),

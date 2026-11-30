@@ -374,7 +374,69 @@ class XFollowingService {
           (user['statuses'] as num?)?.toInt() ??
           0,
       protected: user['protected'] == true,
+      bannerUrl: bannerImageUrl('${user['banner_url'] ?? ''}'),
     );
+  }
+
+  static String bannerImageUrl(String raw) {
+    var url = raw.trim();
+    if (url.isEmpty) {
+      return '';
+    }
+    final query = url.indexOf('?');
+    if (query >= 0) {
+      url = url.substring(0, query);
+    }
+    url = url.replaceAll(RegExp(r'/(600x200|1500x500|1080x360)$'), '');
+    if (url.contains('/profile_banners/')) {
+      return '$url/1500x500';
+    }
+    return url;
+  }
+
+  Future<List<XAccount>> fetchWallpapers(
+    List<XAccount> accounts, {
+    void Function(List<XAccount> items, int done, int total)? onProgress,
+  }) async {
+    final items = <XAccount>[];
+    final seen = <String>{};
+    final total = accounts.length;
+    for (var start = 0; start < total; start += _recentBatchSize) {
+      final end = start + _recentBatchSize > total ? total : start + _recentBatchSize;
+      final chunk = accounts.sublist(start, end);
+      final results = await Future.wait(
+        chunk.map((account) async {
+          try {
+            final fresh = await fetchAccount(account.username);
+            final banner = fresh.bannerUrl.trim();
+            if (banner.isEmpty) {
+              return null;
+            }
+            return account.copyWith(
+              bannerUrl: banner,
+              name: fresh.name.trim().isEmpty ? account.name : fresh.name,
+              avatarUrl: fresh.avatarUrl.trim().isEmpty
+                  ? account.avatarUrl
+                  : fresh.avatarUrl,
+            );
+          } catch (_) {
+            return null;
+          }
+        }),
+      );
+      for (final account in results) {
+        if (account == null) {
+          continue;
+        }
+        final key = account.username.toLowerCase();
+        if (key.isEmpty || !seen.add(key)) {
+          continue;
+        }
+        items.add(account);
+      }
+      onProgress?.call(List<XAccount>.from(items), end, total);
+    }
+    return items;
   }
 
   Future<List<XPost>> fetchPosts(String username) async {

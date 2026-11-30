@@ -2,9 +2,9 @@ enum AppPage {
   xFeed,
   porn91,
   xPhotos,
+  xWallpapers,
   xFollowing,
   xAccounts,
-  search,
   x,
   downloads,
   categories,
@@ -12,6 +12,8 @@ enum AppPage {
 
   bool get isMediaHub =>
       this == AppPage.xFeed || this == AppPage.xPhotos || this == AppPage.x;
+
+  bool get isPorn91 => this == AppPage.porn91;
 }
 
 enum DownloadKind { x }
@@ -25,11 +27,13 @@ class CategoryMediaConfig {
     this.posts = true,
     this.photos = true,
     this.videos = true,
+    this.wallpapers = true,
   });
 
   final bool posts;
   final bool photos;
   final bool videos;
+  final bool wallpapers;
 
   static const all = CategoryMediaConfig();
 
@@ -52,6 +56,8 @@ class CategoryMediaConfig {
         return true;
       case AppPage.xPhotos:
         return photos;
+      case AppPage.xWallpapers:
+        return true;
       case AppPage.x:
         return videos;
       default:
@@ -59,11 +65,17 @@ class CategoryMediaConfig {
     }
   }
 
-  CategoryMediaConfig copyWith({bool? posts, bool? photos, bool? videos}) {
+  CategoryMediaConfig copyWith({
+    bool? posts,
+    bool? photos,
+    bool? videos,
+    bool? wallpapers,
+  }) {
     return CategoryMediaConfig(
       posts: posts ?? this.posts,
       photos: photos ?? this.photos,
       videos: videos ?? this.videos,
+      wallpapers: wallpapers ?? this.wallpapers,
     );
   }
 
@@ -72,6 +84,7 @@ class CategoryMediaConfig {
       'posts': posts,
       'photos': photos,
       'videos': videos,
+      'wallpapers': wallpapers,
     };
   }
 
@@ -83,6 +96,7 @@ class CategoryMediaConfig {
       posts: raw['posts'] as bool? ?? true,
       photos: raw['photos'] as bool? ?? true,
       videos: raw['videos'] as bool? ?? true,
+      wallpapers: raw['wallpapers'] as bool? ?? true,
     );
   }
 }
@@ -495,6 +509,7 @@ class XAccount {
     this.lastPostAt = 0,
     this.category = '',
     this.special = false,
+    this.bannerUrl = '',
   });
 
   final String id;
@@ -511,6 +526,7 @@ class XAccount {
   final int lastPostAt;
   final String category;
   final bool special;
+  final String bannerUrl;
 
   static const sexCategoryKey = 'sex';
   static const sexCategoryLabel = '经典';
@@ -534,13 +550,20 @@ class XAccount {
     return key;
   }
 
-  XAccount copyWith({String? category, bool? special, int? lastPostAt}) {
+  XAccount copyWith({
+    String? category,
+    bool? special,
+    int? lastPostAt,
+    String? bannerUrl,
+    String? avatarUrl,
+    String? name,
+  }) {
     return XAccount(
       id: id,
       username: username,
-      name: name,
+      name: name ?? this.name,
       description: description,
-      avatarUrl: avatarUrl,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       profileUrl: profileUrl,
       followers: followers,
       following: following,
@@ -550,6 +573,7 @@ class XAccount {
       lastPostAt: lastPostAt ?? this.lastPostAt,
       category: category ?? this.category,
       special: special ?? this.special,
+      bannerUrl: bannerUrl ?? this.bannerUrl,
     );
   }
 }

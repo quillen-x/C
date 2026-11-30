@@ -15,7 +15,6 @@ class AppController extends ChangeNotifier {
   static const _sexInactiveDays = 180;
   static const sexVideoMinDurationSeconds = 120;
   static const sexVideoMaxDurationSeconds = 1800;
-  static const monthlyBestDays = <int>{1, 10, 20};
   static const scheduledJob = bool.fromEnvironment('SCHEDULED_JOB');
 
   AppSettings settings = AppSettings();
@@ -80,8 +79,8 @@ class AppController extends ChangeNotifier {
   }
 
   /// 启动时调用；之后定时任务也可直接调这个方法。
-  /// 当前分类是 sex 时先下图片再下视频；1/10/20 号再下一键每月最佳。
-  Future<void> runScheduledDownloads({DateTime? now}) async {
+  /// 当前分类是 sex 时先下图片再下视频。
+  Future<void> runScheduledDownloads() async {
     if (_scheduledRunning || !settings.showsCategory(XAccount.sexCategoryKey)) {
       return;
     }
@@ -93,11 +92,6 @@ class AppController extends ChangeNotifier {
       try {
         await _downloadSpecialVideos();
       } catch (_) {}
-      if (monthlyBestDays.contains((now ?? DateTime.now()).day)) {
-        try {
-          await _downloadMonthlyBest();
-        } catch (_) {}
-      }
     } finally {
       _scheduledRunning = false;
     }
@@ -173,22 +167,6 @@ class AppController extends ChangeNotifier {
         title: item.post.text,
         quality: VideoQuality.best,
       );
-    }
-  }
-
-  Future<void> _downloadMonthlyBest() async {
-    final videos = await porn91.fetchTopVideos();
-    for (final video in videos) {
-      if (activeTaskFor(video.pageUrl) != null) {
-        continue;
-      }
-      if (findExistingDownload(video.pageUrl) != null) {
-        continue;
-      }
-      if (await porn91.hasDownloaded(video)) {
-        continue;
-      }
-      await downloadPorn91(video);
     }
   }
 
@@ -1148,7 +1126,75 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<DownloadTask> downloadPorn91(Porn91Video video) async {
+  Future<DownloadTask> downloadWallpaper({
+    required String url,
+    String username = '',
+    String displayName = '',
+    String ext = '.jpg',
+  }) async {
+    final source = url.trim();
+    if (source.isEmpty) {
+      throw StateError('没有可下载的地址');
+    }
+    final user = username.trim().replaceFirst(RegExp(r'^@'), '');
+    final name = displayName.trim();
+    final title = name.isNotEmpty
+        ? (user.isEmpty ? name : '$name @$user')
+        : (user.isEmpty ? '壁纸' : '@$user');
+    if (await IoHelpers.hasWallpaperDownload(settings.downloadDir, source)) {
+      return _skippedPorn91(title: title, sourceUrl: source);
+    }
+    final skipped = _skipIfAlreadyDownloaded(sourceUrl: source, title: title);
+    if (skipped != null) {
+      return skipped;
+    }
+    if (!_markStarting(source)) {
+      return _listedOrQueued(sourceUrl: source, title: title);
+    }
+    try {
+      if (await IoHelpers.hasWallpaperDownload(settings.downloadDir, source)) {
+        return _skippedPorn91(title: title, sourceUrl: source);
+      }
+      final again = _skipIfAlreadyDownloaded(sourceUrl: source, title: title);
+      if (again != null) {
+        return again;
+      }
+      final task = enqueue(title: title, sourceUrl: source);
+      return await _run(task, () async {
+        final dir = await IoHelpers.ensureWallpaperDir(settings.downloadDir);
+        final stamp = IoHelpers.formatSavedStamp(DateTime.now());
+        final label = IoHelpers.sanitizeFileName(
+          name.isNotEmpty
+              ? '${name}_$stamp'
+              : (user.isNotEmpty ? '${user}_$stamp' : stamp),
+        );
+        final path = await IoHelpers.uniqueSavePath(
+          dir: dir.path,
+          label: label,
+          ext: ext,
+        );
+        await IoHelpers.downloadFile(
+          source,
+          path,
+          referer: 'https://x.com/',
+          onProgress: (progress, speed) {
+            task.progress = progress;
+            task.speed = speed;
+            notifyListeners();
+          },
+        );
+        await IoHelpers.markWallpaperDownload(settings.downloadDir, source);
+        return path;
+      });
+    } finally {
+      _unmarkStarting(source);
+    }
+  }
+
+  Future<DownloadTask> downloadPorn91(
+    Porn91Video video, {
+    String folder = IoHelpers.porn91Folder,
+  }) async {
     final source = video.pageUrl;
     final title = video.title.trim().isEmpty ? video.viewkey : video.title.trim();
     final skipped = _skipIfAlreadyDownloaded(sourceUrl: source, title: title);
@@ -1171,7 +1217,10 @@ class AppController extends ChangeNotifier {
       }
       final task = enqueue(title: title, sourceUrl: source);
       return await _run(task, () async {
-        final dir = await IoHelpers.ensureMonthlyDownloadDir(settings.downloadDir);
+        final dir = await IoHelpers.ensureMonthlyDownloadDir(
+          settings.downloadDir,
+          folder: folder,
+        );
         final path = await porn91.download(
           video: video,
           dir: dir.path,

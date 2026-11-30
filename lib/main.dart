@@ -15,6 +15,7 @@ import 'screens/video_page.dart';
 import 'screens/x_accounts_page.dart';
 import 'screens/x_following_page.dart';
 import 'screens/x_photos_page.dart';
+import 'screens/x_wallpapers_page.dart';
 import 'screens/x_search_page.dart';
 import 'theme.dart';
 import 'widgets/app_layout.dart';
@@ -37,7 +38,7 @@ Future<void> main() async {
   if (Platform.isMacOS) {
     await windowManager.ensureInitialized();
     const windowOptions = WindowOptions(
-      size: Size(1024, 768),
+      size: Size(1280, 768),
       center: true,
       backgroundColor: Colors.transparent,
       skipTaskbar: false,
@@ -79,7 +80,7 @@ class _MediaDownloaderAppState extends State<MediaDownloaderApp> {
     return AppScope(
       controller: _controller,
       child: ScreenUtilInit(
-        designSize: Platform.isIOS ? const Size(390, 844) : const Size(1024, 768),
+        designSize: Platform.isIOS ? const Size(390, 844) : const Size(1280, 768),
         minTextAdapt: true,
         splitScreenMode: true,
         builder: (context, child) {
@@ -105,10 +106,10 @@ class _Root extends StatefulWidget {
 
 class _RootState extends State<_Root> {
   static const _stackOrder = <AppPage>[
-    AppPage.search,
     AppPage.xFeed,
     AppPage.porn91,
     AppPage.xPhotos,
+    AppPage.xWallpapers,
     AppPage.x,
     AppPage.xFollowing,
     AppPage.xAccounts,
@@ -117,7 +118,7 @@ class _RootState extends State<_Root> {
     AppPage.settings,
   ];
 
-  AppPage _page = Platform.isIOS ? AppPage.xFeed : AppPage.search;
+  AppPage _page = AppPage.xFeed;
   AppPage _mediaPage = AppPage.xFeed;
   final Map<AppPage, Widget> _pages = <AppPage, Widget>{};
   final Map<AppPage, GlobalKey> _pageKeys = <AppPage, GlobalKey>{};
@@ -131,6 +132,7 @@ class _RootState extends State<_Root> {
     _ensurePage(AppPage.xFeed);
     _ensurePage(AppPage.porn91);
     _ensurePage(AppPage.xPhotos);
+    _ensurePage(AppPage.xWallpapers);
     _ensurePage(AppPage.x);
     _ensurePage(AppPage.xFollowing);
     _mediaPager = PageController();
@@ -156,6 +158,7 @@ class _RootState extends State<_Root> {
         _ensurePage(AppPage.xFeed);
         _ensurePage(AppPage.porn91);
         _ensurePage(AppPage.xPhotos);
+        _ensurePage(AppPage.xWallpapers);
         _ensurePage(AppPage.x);
       }
       _ensurePage(page);
@@ -295,8 +298,8 @@ class _RootState extends State<_Root> {
         return Porn91Page(key: key);
       case AppPage.xPhotos:
         return XPhotosPage(key: key);
-      case AppPage.search:
-        return XSearchPage(key: key);
+      case AppPage.xWallpapers:
+        return XWallpapersPage(key: key);
       case AppPage.xFollowing:
         return XFollowingPage(key: key);
       case AppPage.xAccounts:

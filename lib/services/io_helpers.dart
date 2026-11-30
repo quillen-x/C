@@ -371,7 +371,23 @@ class IoHelpers {
     return '${time.year}-${two(time.month)}-${two(time.day)}';
   }
 
-  static const monthlyDownloadFolder = '每月最佳';
+  static const porn91Folder = '91视频';
+  static const monthlyDownloadFolder = '本月最热';
+  static const monthlyHotFolder = '每月最热';
+  static const monthlyLegacyFolder = '每月最佳';
+  static const porn91Folders = <String>[
+    porn91Folder,
+    '原创',
+    '当前最热',
+    monthlyDownloadFolder,
+    '本月收藏',
+    monthlyHotFolder,
+    '本月讨论',
+    monthlyLegacyFolder,
+  ];
+  static const wallpaperFolder = '壁纸';
+  static const _wallpaperLogName = 'downloaded.json';
+  static Set<String>? _wallpaperKeys;
 
   static String mediaKindFolder({required bool isVideo}) {
     return isVideo ? '视频' : '图片';
@@ -518,8 +534,89 @@ class IoHelpers {
     return ensureDownloadDir('$downloadDir/$cat/$day/$kind');
   }
 
-  static Future<Directory> ensureMonthlyDownloadDir(String downloadDir) {
-    return ensureDownloadDir('$downloadDir/$monthlyDownloadFolder');
+  static Future<Directory> ensureWallpaperDir(
+    String downloadDir, {
+    DateTime? date,
+  }) {
+    final day = formatSaveDate(date ?? DateTime.now());
+    return ensureDownloadDir('$downloadDir/$wallpaperFolder/$day');
+  }
+
+  static String wallpaperSourceKey(String url) {
+    final text = url.trim();
+    if (text.isEmpty) {
+      return '';
+    }
+    final uri = Uri.tryParse(text);
+    if (uri == null) {
+      return text.toLowerCase();
+    }
+    final params = Map<String, String>.from(uri.queryParameters)..remove('name');
+    final path = uri.path.replaceAll(
+      RegExp(r':(orig|large|medium|small|thumb)$'),
+      '',
+    );
+    return uri
+        .replace(path: path, queryParameters: params)
+        .toString()
+        .toLowerCase();
+  }
+
+  static Future<bool> hasWallpaperDownload(String downloadDir, String url) async {
+    final key = wallpaperSourceKey(url);
+    if (key.isEmpty) {
+      return false;
+    }
+    final keys = await _loadWallpaperKeys(downloadDir);
+    return keys.contains(key);
+  }
+
+  static Future<void> markWallpaperDownload(String downloadDir, String url) async {
+    final key = wallpaperSourceKey(url);
+    if (key.isEmpty) {
+      return;
+    }
+    final keys = await _loadWallpaperKeys(downloadDir);
+    if (!keys.add(key)) {
+      return;
+    }
+    final file = File('$downloadDir/$wallpaperFolder/$_wallpaperLogName');
+    await file.parent.create(recursive: true);
+    await file.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(keys.toList()),
+    );
+  }
+
+  static Future<Set<String>> _loadWallpaperKeys(String downloadDir) async {
+    final cached = _wallpaperKeys;
+    if (cached != null) {
+      return cached;
+    }
+    final keys = <String>{};
+    final file = File('$downloadDir/$wallpaperFolder/$_wallpaperLogName');
+    if (await file.exists()) {
+      try {
+        final raw = jsonDecode(await file.readAsString());
+        if (raw is List) {
+          for (final item in raw) {
+            final key = '$item'.trim();
+            if (key.isNotEmpty) {
+              keys.add(key);
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    _wallpaperKeys = keys;
+    return keys;
+  }
+
+  static Future<Directory> ensureMonthlyDownloadDir(
+    String downloadDir, {
+    String folder = porn91Folder,
+  }) {
+    final name = sanitizeFileName(folder.trim().isEmpty ? porn91Folder : folder);
+    return ensureDownloadDir('$downloadDir/$name');
   }
 
   static final _dateFolder = RegExp(r'^\d{4}-\d{2}-\d{2}$');
@@ -538,9 +635,14 @@ class IoHelpers {
       if (parts.isNotEmpty && parts.first.toLowerCase() == 'mediadownloader') {
         parts = parts.skip(1).toList();
       }
-      if (parts.isNotEmpty && parts.first == monthlyDownloadFolder) {
-        category = monthlyDownloadFolder;
+      if (parts.isNotEmpty && porn91Folders.contains(parts.first)) {
+        category = parts.first;
         mediaKind = '视频';
+      } else if (parts.length >= 2 &&
+          parts.first == wallpaperFolder &&
+          _dateFolder.hasMatch(parts[1])) {
+        category = wallpaperFolder;
+        mediaKind = '图片';
       } else if (parts.length >= 4 &&
           _dateFolder.hasMatch(parts[1]) &&
           _isKindFolder(parts[2])) {

@@ -323,7 +323,7 @@ class _XFeedPageState extends State<XFeedPage> {
       PostWaterfall(
         posts: _posts,
         controller: _scroll,
-        columns: compact ? 1 : 3,
+        columns: compact ? 1 : 4,
         showAuthor: true,
         textSize: 14.sp,
         loadingMore: _loading,
@@ -1286,7 +1286,7 @@ class _DetailPane extends StatelessWidget {
                       child: PostWaterfall(
                         posts: posts,
                         controller: postsScroll,
-                        columns: compact ? 1 : 2,
+                        columns: compact ? 1 : 3,
                         loadingMore: loadingMore,
                         hasMore: hasMore,
                         onDownload: onDownload,
@@ -2068,36 +2068,17 @@ class _AccountHomeDialogState extends State<_AccountHomeDialog> {
                       title: '没有展开动态',
                       detail: _hint ?? '这个账号暂时没有可展示的帖子。',
                     )
-                  : ListView.separated(
+                  : PostWaterfall(
+                      posts: _posts,
                       controller: _postsScroll,
+                      columns: asPage ? 1 : 3,
+                      loadingMore: _loadingMore,
+                      hasMore: _hasMore,
+                      onDownload: _downloadPost,
+                      framed: !asPage,
+                      textSize: asPage ? 16.sp : 13.sp,
+                      textWeight: FontWeight.w300,
                       padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 20.h),
-                      itemCount: _posts.length + (_loadingMore || _hasMore ? 1 : 0),
-                      separatorBuilder: (_, __) => SizedBox(height: asPage ? 4.h : 10.h),
-                      itemBuilder: (context, index) {
-                        if (index >= _posts.length) {
-                          return Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12.h),
-                            child: Center(
-                              child: _loadingMore
-                                  ? SizedBox(
-                                      width: 20.w,
-                                      height: 20.w,
-                                      child: CircularProgressIndicator(strokeWidth: 2.w),
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                          );
-                        }
-                        return PostCard(
-                          key: ValueKey(_posts[index].id),
-                          post: _posts[index],
-                          onDownload: _downloadPost,
-                          onTap: () => showPostComments(context, _posts[index]),
-                          framed: !asPage,
-                          textSize: asPage ? 16.sp : 13.sp,
-                          textWeight: FontWeight.w300,
-                        );
-                      },
                     ),
         ),
       ],
@@ -2121,7 +2102,7 @@ class _AccountHomeDialogState extends State<_AccountHomeDialog> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.w)),
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: 420.w,
+                  maxWidth: 1000.w,
                   maxHeight: size.height * 0.94,
                 ),
                 child: body,

@@ -575,12 +575,14 @@ class _CategoriesPageState extends State<CategoriesPage> {
     bool? posts,
     bool? photos,
     bool? videos,
+    bool? wallpapers,
   }) async {
     final key = category.trim().toLowerCase();
     final next = _mediaFor(key).copyWith(
       posts: posts,
       photos: photos,
       videos: videos,
+      wallpapers: wallpapers,
     );
     if (next.isEmpty) {
       showAppSnack(context, '至少保留一种内容', error: true);

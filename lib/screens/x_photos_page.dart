@@ -282,7 +282,7 @@ class _XPhotosPageState extends State<XPhotosPage> {
   }
 
   int _columns(BuildContext context) {
-    return AppLayout.isCompact(context) ? 2 : 4;
+    return AppLayout.isCompact(context) ? 2 : 5;
   }
 
   @override
